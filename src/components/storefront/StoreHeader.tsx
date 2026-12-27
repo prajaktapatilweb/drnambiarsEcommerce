@@ -150,6 +150,13 @@ export function StoreHeader() {
           </div>
 
           <Link
+            href="/login"
+            className="hidden rounded-full border border-stone-200 px-3 py-1.5 text-sm font-medium text-stone-800 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-emerald-700 sm:inline-flex"
+          >
+            Sign in
+          </Link>
+
+          <Link
             href="/catalog"
             aria-label="Cart (sign-in & checkout enabled in Phase 4)"
             className="relative inline-flex items-center gap-1 rounded-full border border-stone-200 px-3 py-1.5 text-sm font-medium text-stone-800 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-emerald-700"
@@ -182,6 +189,7 @@ export function StoreHeader() {
             <Link href="/catalog" onClick={() => setMenuOpen(false)} className="rounded-md px-2 py-1.5 hover:bg-stone-100">Catalog</Link>
             <Link href="/about" onClick={() => setMenuOpen(false)} className="rounded-md px-2 py-1.5 hover:bg-stone-100">About</Link>
             <Link href="/contact" onClick={() => setMenuOpen(false)} className="rounded-md px-2 py-1.5 hover:bg-stone-100">Contact</Link>
+            <Link href="/login" onClick={() => setMenuOpen(false)} className="rounded-md px-2 py-1.5 font-semibold text-emerald-800 hover:bg-emerald-50">Sign in</Link>
           </nav>
         </div>
       )}

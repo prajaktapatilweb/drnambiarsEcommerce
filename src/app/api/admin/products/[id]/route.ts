@@ -1,10 +1,10 @@
 import type { NextRequest } from "next/server";
 import { connectToDatabase } from "@/lib/db";
-import { requireAdminDevStub } from "@/lib/admin-guard";
+import { requireCatalogEditor } from "@/lib/admin-guard";
+import { recordAuditLog } from "@/lib/audit";
 import {
   apiError,
   apiJson,
-  createRequestId,
   handleRouteError,
   isValidObjectId,
 } from "@/lib/api-error";
@@ -18,9 +18,9 @@ interface RouteParams {
 }
 
 export async function GET(req: NextRequest, { params }: RouteParams) {
-  const guard = requireAdminDevStub(req);
+  const guard = await requireCatalogEditor(req);
   if (!guard.ok) return guard.response;
-  const requestId = createRequestId(req);
+  const { requestId } = guard;
   const { id } = await params;
 
   if (!isValidObjectId(id)) {
@@ -44,9 +44,9 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
 }
 
 export async function PATCH(req: NextRequest, { params }: RouteParams) {
-  const guard = requireAdminDevStub(req);
+  const guard = await requireCatalogEditor(req);
   if (!guard.ok) return guard.response;
-  const requestId = createRequestId(req);
+  const { requestId } = guard;
   const { id } = await params;
 
   if (!isValidObjectId(id)) {
@@ -96,12 +96,33 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
         mrpPaise: updated.mrpPaise,
         salePricePaise: updated.salePricePaise,
         effectivePricePaise: computeEffectivePricePaise(updated.mrpPaise, updated.salePricePaise),
-        changedBy: guard.actor,
+        changedBy: guard.session.email,
         changedAt: new Date(),
       });
     }
 
     await invalidateProductCache([existing.slug, updated.slug]);
+    await recordAuditLog({
+      actorUserId: guard.session.userId,
+      actorRole: guard.session.role,
+      action: priceChanged ? "product.price_update" : "product.update",
+      entityType: "product",
+      entityId: id,
+      requestId,
+      summary: priceChanged
+        ? `Updated pricing for SKU ${updated.sku}`
+        : `Updated product SKU ${updated.sku}`,
+      before: {
+        mrpPaise: existing.mrpPaise,
+        salePricePaise: existing.salePricePaise,
+        isActive: existing.isActive,
+      },
+      after: {
+        mrpPaise: updated.mrpPaise,
+        salePricePaise: updated.salePricePaise,
+        isActive: updated.isActive,
+      },
+    });
     return apiJson({ data: updated });
   } catch (error) {
     return handleRouteError(error, requestId);
@@ -109,9 +130,9 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
 }
 
 export async function DELETE(req: NextRequest, { params }: RouteParams) {
-  const guard = requireAdminDevStub(req);
+  const guard = await requireCatalogEditor(req);
   if (!guard.ok) return guard.response;
-  const requestId = createRequestId(req);
+  const { requestId } = guard;
   const { id } = await params;
 
   if (!isValidObjectId(id)) {
@@ -126,6 +147,16 @@ export async function DELETE(req: NextRequest, { params }: RouteParams) {
     }
 
     await invalidateProductCache([deleted.slug]);
+    await recordAuditLog({
+      actorUserId: guard.session.userId,
+      actorRole: guard.session.role,
+      action: "product.delete",
+      entityType: "product",
+      entityId: id,
+      requestId,
+      summary: `Deleted product SKU ${deleted.sku}`,
+      before: { sku: deleted.sku, status: deleted.status },
+    });
     return apiJson({ deleted: true, id });
   } catch (error) {
     return handleRouteError(error, requestId);

@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
+import { createRequestId } from "@/lib/api-error";
 import { getPublicCatalogProducts } from "@/lib/catalog";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 const querySchema = z
   .object({
@@ -12,6 +14,10 @@ const querySchema = z
   .strict();
 
 export async function GET(req: NextRequest) {
+  const requestId = createRequestId(req);
+  const rateLimitRes = await enforceRateLimit(req, "search", requestId);
+  if (rateLimitRes) return rateLimitRes;
+
   const parsed = querySchema.safeParse({
     category: req.nextUrl.searchParams.get("category") ?? undefined,
     q: req.nextUrl.searchParams.get("q") ?? undefined,

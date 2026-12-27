@@ -1,10 +1,10 @@
 import type { NextRequest } from "next/server";
 import { connectToDatabase } from "@/lib/db";
-import { requireAdminDevStub } from "@/lib/admin-guard";
+import { requireStoreAdmin } from "@/lib/admin-guard";
+import { recordAuditLog } from "@/lib/audit";
 import {
   apiError,
   apiJson,
-  createRequestId,
   handleRouteError,
   isValidObjectId,
 } from "@/lib/api-error";
@@ -16,9 +16,9 @@ interface RouteParams {
 }
 
 export async function PATCH(req: NextRequest, { params }: RouteParams) {
-  const guard = requireAdminDevStub(req);
+  const guard = await requireStoreAdmin(req);
   if (!guard.ok) return guard.response;
-  const requestId = createRequestId(req);
+  const { requestId } = guard;
   const { id } = await params;
 
   if (!isValidObjectId(id)) {
@@ -56,6 +56,17 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
       { $set: updatePayload },
       { new: true }
     ).lean();
+    await recordAuditLog({
+      actorUserId: guard.session.userId,
+      actorRole: guard.session.role,
+      action: "coupon.update",
+      entityType: "coupon",
+      entityId: id,
+      requestId,
+      summary: `Updated coupon ${existing.code}`,
+      before: { type: existing.type, value: existing.value, isActive: existing.isActive },
+      after: updated ? { type: updated.type, value: updated.value, isActive: updated.isActive } : null,
+    });
     return apiJson({ data: updated });
   } catch (error) {
     return handleRouteError(error, requestId);
@@ -63,9 +74,9 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
 }
 
 export async function DELETE(req: NextRequest, { params }: RouteParams) {
-  const guard = requireAdminDevStub(req);
+  const guard = await requireStoreAdmin(req);
   if (!guard.ok) return guard.response;
-  const requestId = createRequestId(req);
+  const { requestId } = guard;
   const { id } = await params;
 
   if (!isValidObjectId(id)) {
@@ -78,6 +89,16 @@ export async function DELETE(req: NextRequest, { params }: RouteParams) {
     if (!deleted) {
       return apiError("NOT_FOUND", "Coupon not found.", 404, requestId);
     }
+    await recordAuditLog({
+      actorUserId: guard.session.userId,
+      actorRole: guard.session.role,
+      action: "coupon.delete",
+      entityType: "coupon",
+      entityId: id,
+      requestId,
+      summary: `Deleted coupon ${deleted.code}`,
+      before: { code: deleted.code },
+    });
     return apiJson({ deleted: true, id });
   } catch (error) {
     return handleRouteError(error, requestId);

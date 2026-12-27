@@ -1,35 +1,29 @@
 import type { NextRequest } from "next/server";
-import { apiError } from "./api-error";
-import type { NextResponse } from "next/server";
+import { requireRole, type GuardResult } from "./rbac";
+import type { UserRole } from "@/models/User";
+
+export const CATALOG_EDITOR_ROLES: UserRole[] = [
+  "super_admin",
+  "store_admin",
+  "catalog_manager",
+];
+
+export const STORE_ADMIN_ROLES: UserRole[] = ["super_admin", "store_admin"];
+
+export const SUPER_ADMIN_ONLY: UserRole[] = ["super_admin"];
 
 /**
- * Temporary Phase 2B development guard stub.
- * Fails closed in production so unauthenticated admin routes can never be exposed.
- *
- * // TODO(Phase 3): enforce RBAC on all admin routes (Firebase Auth + revocable HS256 JWT/MongoDB session + deny-by-default capability check).
+ * Convenience wrapper delegating directly to deny-by-default `requireRole`.
+ * All Phase 2B dev stubs have been replaced with real RBAC checks in Phase 3B.
  */
-export function requireAdminDevStub(req: NextRequest): {
-  ok: true;
-  actor: string;
-} | {
-  ok: false;
-  response: NextResponse;
-} {
-  // TODO(Phase 3): enforce RBAC on all admin routes
-  void req;
-  if (process.env.NODE_ENV === "production") {
-    return {
-      ok: false,
-      response: apiError(
-        "FORBIDDEN",
-        "Admin routes require Phase 3 RBAC authentication in production.",
-        403
-      ),
-    };
-  }
+export async function requireCatalogEditor(req: NextRequest): Promise<GuardResult> {
+  return requireRole(req, ...CATALOG_EDITOR_ROLES);
+}
 
-  return {
-    ok: true,
-    actor: "dev-admin-stub",
-  };
+export async function requireStoreAdmin(req: NextRequest): Promise<GuardResult> {
+  return requireRole(req, ...STORE_ADMIN_ROLES);
+}
+
+export async function requireSuperAdmin(req: NextRequest): Promise<GuardResult> {
+  return requireRole(req, ...SUPER_ADMIN_ONLY);
 }

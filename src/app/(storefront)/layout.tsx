@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { AnalyticsConsentBanner } from "@/components/storefront/AnalyticsConsentBanner";
 import { PageTransition } from "@/components/storefront/PageTransition";
 import { StoreFooter } from "@/components/storefront/StoreFooter";
 import { StoreHeader } from "@/components/storefront/StoreHeader";
@@ -11,6 +12,7 @@ export default function StorefrontLayout({ children }: { children: ReactNode }) 
         <PageTransition>{children}</PageTransition>
       </main>
       <StoreFooter />
+      <AnalyticsConsentBanner />
     </div>
   );
 }

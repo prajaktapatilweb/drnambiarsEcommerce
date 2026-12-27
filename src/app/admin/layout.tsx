@@ -8,6 +8,7 @@ const navItems = [
   { href: "/admin/batches", label: "Batches" },
   { href: "/admin/coupons", label: "Coupons" },
   { href: "/admin/delivery-charges", label: "Delivery Charges" },
+  { href: "/admin/staff", label: "Staff" },
 ];
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
@@ -19,8 +20,8 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             <Link href="/admin" className="text-lg font-semibold tracking-tight text-emerald-900">
               Dr. Nambiar&apos;s Admin
             </Link>
-            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">
-              Dev-only guard (Phase 2B)
+            <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-900">
+              RBAC Active
             </span>
           </div>
           <nav className="flex flex-wrap items-center gap-2 text-sm">

@@ -1,10 +1,10 @@
 import type { NextRequest } from "next/server";
 import { connectToDatabase } from "@/lib/db";
-import { requireAdminDevStub } from "@/lib/admin-guard";
+import { requireStoreAdmin } from "@/lib/admin-guard";
+import { recordAuditLog } from "@/lib/audit";
 import {
   apiError,
   apiJson,
-  createRequestId,
   handleRouteError,
   isValidObjectId,
 } from "@/lib/api-error";
@@ -17,9 +17,9 @@ interface RouteParams {
 }
 
 export async function POST(req: NextRequest, { params }: RouteParams) {
-  const guard = requireAdminDevStub(req);
+  const guard = await requireStoreAdmin(req);
   if (!guard.ok) return guard.response;
-  const requestId = createRequestId(req);
+  const { requestId } = guard;
   const { id } = await params;
 
   if (!isValidObjectId(id)) {
@@ -36,6 +36,7 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
       return apiError("NOT_FOUND", "Product not found.", 404, requestId);
     }
 
+    const previousStatus = product.status;
     if (parsed.action === "publish") {
       if (product.status !== "approved" || !product.approvedBy) {
         return apiError(
@@ -52,6 +53,17 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
 
     await product.save();
     await invalidateProductCache([product.slug]);
+    await recordAuditLog({
+      actorUserId: guard.session.userId,
+      actorRole: guard.session.role,
+      action: parsed.action === "publish" ? "product.publish" : "product.unpublish",
+      entityType: "product",
+      entityId: id,
+      requestId,
+      summary: `${parsed.action === "publish" ? "Published" : "Unpublished"} product SKU ${product.sku}`,
+      before: { status: previousStatus },
+      after: { status: product.status },
+    });
     return apiJson({ data: product });
   } catch (error) {
     return handleRouteError(error, requestId);

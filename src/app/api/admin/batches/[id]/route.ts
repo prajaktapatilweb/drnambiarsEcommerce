@@ -1,10 +1,10 @@
 import type { NextRequest } from "next/server";
 import { connectToDatabase } from "@/lib/db";
-import { requireAdminDevStub } from "@/lib/admin-guard";
+import { requireCatalogEditor } from "@/lib/admin-guard";
+import { recordAuditLog } from "@/lib/audit";
 import {
   apiError,
   apiJson,
-  createRequestId,
   handleRouteError,
   isValidObjectId,
 } from "@/lib/api-error";
@@ -17,9 +17,9 @@ interface RouteParams {
 }
 
 export async function PATCH(req: NextRequest, { params }: RouteParams) {
-  const guard = requireAdminDevStub(req);
+  const guard = await requireCatalogEditor(req);
   if (!guard.ok) return guard.response;
-  const requestId = createRequestId(req);
+  const { requestId } = guard;
   const { id } = await params;
 
   if (!isValidObjectId(id)) {
@@ -58,6 +58,17 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
 
     const product = await Product.findById(updated.productId).lean();
     await invalidateProductCache(product ? [product.slug] : []);
+    await recordAuditLog({
+      actorUserId: guard.session.userId,
+      actorRole: guard.session.role,
+      action: "batch.update",
+      entityType: "batch",
+      entityId: id,
+      requestId,
+      summary: `Updated batch ${updated.batchNumber}`,
+      before: { stockQty: existing.stockQty, isActive: existing.isActive },
+      after: { stockQty: updated.stockQty, isActive: updated.isActive },
+    });
     return apiJson({ data: updated });
   } catch (error) {
     return handleRouteError(error, requestId);
@@ -65,9 +76,9 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
 }
 
 export async function DELETE(req: NextRequest, { params }: RouteParams) {
-  const guard = requireAdminDevStub(req);
+  const guard = await requireCatalogEditor(req);
   if (!guard.ok) return guard.response;
-  const requestId = createRequestId(req);
+  const { requestId } = guard;
   const { id } = await params;
 
   if (!isValidObjectId(id)) {
@@ -82,6 +93,16 @@ export async function DELETE(req: NextRequest, { params }: RouteParams) {
     }
     const product = await Product.findById(deleted.productId).lean();
     await invalidateProductCache(product ? [product.slug] : []);
+    await recordAuditLog({
+      actorUserId: guard.session.userId,
+      actorRole: guard.session.role,
+      action: "batch.delete",
+      entityType: "batch",
+      entityId: id,
+      requestId,
+      summary: `Deleted batch ${deleted.batchNumber}`,
+      before: { batchNumber: deleted.batchNumber },
+    });
     return apiJson({ deleted: true, id });
   } catch (error) {
     return handleRouteError(error, requestId);

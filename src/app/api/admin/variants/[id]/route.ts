@@ -1,10 +1,10 @@
 import type { NextRequest } from "next/server";
 import { connectToDatabase } from "@/lib/db";
-import { requireAdminDevStub } from "@/lib/admin-guard";
+import { requireCatalogEditor } from "@/lib/admin-guard";
+import { recordAuditLog } from "@/lib/audit";
 import {
   apiError,
   apiJson,
-  createRequestId,
   handleRouteError,
   isValidObjectId,
 } from "@/lib/api-error";
@@ -18,9 +18,9 @@ interface RouteParams {
 }
 
 export async function PATCH(req: NextRequest, { params }: RouteParams) {
-  const guard = requireAdminDevStub(req);
+  const guard = await requireCatalogEditor(req);
   if (!guard.ok) return guard.response;
-  const requestId = createRequestId(req);
+  const { requestId } = guard;
   const { id } = await params;
 
   if (!isValidObjectId(id)) {
@@ -59,12 +59,25 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
         mrpPaise: updated.mrpPaise,
         salePricePaise: updated.salePricePaise,
         effectivePricePaise: computeEffectivePricePaise(updated.mrpPaise, updated.salePricePaise),
-        changedBy: guard.actor,
+        changedBy: guard.session.email,
         changedAt: new Date(),
       });
     }
 
     await invalidateProductCache(product ? [product.slug] : []);
+    await recordAuditLog({
+      actorUserId: guard.session.userId,
+      actorRole: guard.session.role,
+      action: priceChanged ? "variant.price_update" : "variant.update",
+      entityType: "variant",
+      entityId: id,
+      requestId,
+      summary: priceChanged
+        ? `Updated pricing for variant SKU ${updated.sku}`
+        : `Updated variant SKU ${updated.sku}`,
+      before: { mrpPaise: existing.mrpPaise, salePricePaise: existing.salePricePaise },
+      after: { mrpPaise: updated.mrpPaise, salePricePaise: updated.salePricePaise },
+    });
     return apiJson({ data: updated });
   } catch (error) {
     return handleRouteError(error, requestId);
@@ -72,9 +85,9 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
 }
 
 export async function DELETE(req: NextRequest, { params }: RouteParams) {
-  const guard = requireAdminDevStub(req);
+  const guard = await requireCatalogEditor(req);
   if (!guard.ok) return guard.response;
-  const requestId = createRequestId(req);
+  const { requestId } = guard;
   const { id } = await params;
 
   if (!isValidObjectId(id)) {
@@ -89,6 +102,16 @@ export async function DELETE(req: NextRequest, { params }: RouteParams) {
     }
     const product = await Product.findById(deleted.productId).lean();
     await invalidateProductCache(product ? [product.slug] : []);
+    await recordAuditLog({
+      actorUserId: guard.session.userId,
+      actorRole: guard.session.role,
+      action: "variant.delete",
+      entityType: "variant",
+      entityId: id,
+      requestId,
+      summary: `Deleted variant SKU ${deleted.sku}`,
+      before: { sku: deleted.sku },
+    });
     return apiJson({ deleted: true, id });
   } catch (error) {
     return handleRouteError(error, requestId);

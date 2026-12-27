@@ -1,10 +1,17 @@
+import Link from "next/link";
+
 export default function ContactPage() {
   return (
     <article className="mx-auto max-w-3xl space-y-6">
       <h1 className="text-3xl font-semibold tracking-tight text-stone-950">Contact &amp; Grievance</h1>
       <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-        Placeholder page — customer care &amp; grievance officer contact details are{" "}
-        <strong>Pending client</strong> (see docs/QUESTIONS.md). The complaint submission form lands in Phase 3.
+        Customer care &amp; grievance officer contact details are{" "}
+        <strong>Pending client</strong> (see docs/QUESTIONS.md). You can submit a
+        complaint or DPDP data request using our{" "}
+        <Link href="/grievance" className="font-semibold underline">
+          Grievance / Complaint Form
+        </Link>
+        .
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="rounded-2xl border border-stone-200 bg-white p-5 text-sm">

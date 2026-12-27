@@ -1,10 +1,10 @@
 import type { NextRequest } from "next/server";
 import { connectToDatabase } from "@/lib/db";
-import { requireAdminDevStub } from "@/lib/admin-guard";
+import { requireCatalogEditor } from "@/lib/admin-guard";
+import { recordAuditLog } from "@/lib/audit";
 import {
   apiError,
   apiJson,
-  createRequestId,
   handleRouteError,
   isValidObjectId,
 } from "@/lib/api-error";
@@ -20,9 +20,9 @@ interface RouteParams {
 }
 
 export async function POST(req: NextRequest, { params }: RouteParams) {
-  const guard = requireAdminDevStub(req);
+  const guard = await requireCatalogEditor(req);
   if (!guard.ok) return guard.response;
-  const requestId = createRequestId(req);
+  const { requestId } = guard;
   const { id } = await params;
 
   if (!isValidObjectId(id)) {
@@ -59,6 +59,16 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
     await product.save();
 
     await invalidateProductCache([product.slug]);
+    await recordAuditLog({
+      actorUserId: guard.session.userId,
+      actorRole: guard.session.role,
+      action: "product.image_upload",
+      entityType: "product",
+      entityId: id,
+      requestId,
+      summary: `Uploaded WebP image for product SKU ${product.sku}`,
+      after: { publicPath: saved.publicPath },
+    });
     return apiJson({ data: saved }, 201);
   } catch (error) {
     if (error instanceof ImageUploadError) {

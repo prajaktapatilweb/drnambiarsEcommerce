@@ -13,6 +13,7 @@ export type ApiErrorCode =
   | "BUSINESS_RULE_ERROR"
   | "UNSUPPORTED_MEDIA_TYPE"
   | "PAYLOAD_TOO_LARGE"
+  | "TOO_MANY_REQUESTS"
   | "INTERNAL_ERROR";
 
 export function createRequestId(req?: Request): string {

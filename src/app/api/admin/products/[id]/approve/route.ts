@@ -1,10 +1,10 @@
 import type { NextRequest } from "next/server";
 import { connectToDatabase } from "@/lib/db";
-import { requireAdminDevStub } from "@/lib/admin-guard";
+import { requireStoreAdmin } from "@/lib/admin-guard";
+import { recordAuditLog } from "@/lib/audit";
 import {
   apiError,
   apiJson,
-  createRequestId,
   handleRouteError,
   isValidObjectId,
 } from "@/lib/api-error";
@@ -17,9 +17,9 @@ interface RouteParams {
 }
 
 export async function POST(req: NextRequest, { params }: RouteParams) {
-  const guard = requireAdminDevStub(req);
+  const guard = await requireStoreAdmin(req);
   if (!guard.ok) return guard.response;
-  const requestId = createRequestId(req);
+  const { requestId } = guard;
   const { id } = await params;
 
   if (!isValidObjectId(id)) {
@@ -45,12 +45,24 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
       );
     }
 
+    const previousStatus = product.status;
     product.status = "approved";
     product.approvedBy = parsed.approvedBy;
     product.approvedAt = new Date();
     await product.save();
 
     await invalidateProductCache([product.slug]);
+    await recordAuditLog({
+      actorUserId: guard.session.userId,
+      actorRole: guard.session.role,
+      action: "product.approve",
+      entityType: "product",
+      entityId: id,
+      requestId,
+      summary: `Approved product SKU ${product.sku}`,
+      before: { status: previousStatus },
+      after: { status: product.status, approvedBy: product.approvedBy },
+    });
     return apiJson({ data: product });
   } catch (error) {
     return handleRouteError(error, requestId);
