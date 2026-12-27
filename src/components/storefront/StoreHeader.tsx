@@ -157,8 +157,8 @@ export function StoreHeader() {
           </Link>
 
           <Link
-            href="/catalog"
-            aria-label="Cart (sign-in & checkout enabled in Phase 4)"
+            href="/cart"
+            aria-label="Shopping cart"
             className="relative inline-flex items-center gap-1 rounded-full border border-stone-200 px-3 py-1.5 text-sm font-medium text-stone-800 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-emerald-700"
           >
             <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

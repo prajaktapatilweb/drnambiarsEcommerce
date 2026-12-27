@@ -65,6 +65,8 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
           </div>
 
           <ProductPurchaseActions
+            productId={product.id}
+            productName={product.name}
             productMrpPaise={product.mrpPaise}
             productSalePricePaise={product.salePricePaise}
             productLowestPrior30dPaise={product.lowestPrior30dPaise}

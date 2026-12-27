@@ -24,20 +24,19 @@ module.exports = {
         HOSTNAME: "127.0.0.1",
       },
     },
-    // Placeholder for Phase 4 BullMQ worker (emails, invoices, webhooks, courier sync).
-    // Enable once src/workers/index.ts (or compiled entrypoint) is implemented.
-    // {
-    //   name: "drnambiar-worker",
-    //   script: "dist/workers/index.js",
-    //   cwd: __dirname,
-    //   instances: 1,
-    //   exec_mode: "fork",
-    //   autorestart: true,
-    //   watch: false,
-    //   max_memory_restart: "512M",
-    //   env: {
-    //     NODE_ENV: "production",
-    //   },
-    // },
+    {
+      name: "drnambiar-worker",
+      script: "node_modules/tsx/dist/cli.mjs",
+      args: "src/workers/index.ts",
+      cwd: __dirname,
+      instances: 1,
+      exec_mode: "fork",
+      autorestart: true,
+      watch: false,
+      max_memory_restart: "512M",
+      env: {
+        NODE_ENV: "production",
+      },
+    },
   ],
 };

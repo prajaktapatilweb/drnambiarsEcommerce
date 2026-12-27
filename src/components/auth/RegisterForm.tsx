@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { mergeGuestCartIntoAccount } from "@/lib/guest-cart";
 import {
   isFirebaseClientConfigured,
   registerWithEmail,
@@ -89,6 +90,7 @@ export function RegisterForm() {
         setError(json?.error?.message ?? "Could not complete registration.");
         return;
       }
+      await mergeGuestCartIntoAccount();
       router.push("/");
       router.refresh();
     } catch (err: unknown) {

@@ -1,10 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import type { PublicVariantDTO } from "@/lib/catalog";
+import { addItemToGuestCart } from "@/lib/guest-cart";
 import { formatPaiseToInr } from "@/lib/pricing";
 
 interface ProductPurchaseActionsProps {
+  productId: string;
+  productName: string;
   productMrpPaise: number;
   productSalePricePaise: number | null;
   productLowestPrior30dPaise: number | null;
@@ -15,10 +19,11 @@ interface ProductPurchaseActionsProps {
 
 /**
  * Displays variant selection, GST-inclusive pricing, 30-day lowest prior price,
- * expiry date, and optimistic UI with rollback for wishlist/cart nudges.
- * Real authenticated cart & Razorpay checkout land in Phase 3 & 4.
+ * expiry date, and real cart integration (guest localStorage merge + MongoDB cart).
  */
 export function ProductPurchaseActions({
+  productId,
+  productName,
   productMrpPaise,
   productSalePricePaise,
   productLowestPrior30dPaise,
@@ -27,9 +32,15 @@ export function ProductPurchaseActions({
   variants,
 }: ProductPurchaseActionsProps) {
   const [selectedVariantId, setSelectedVariantId] = useState<string>(variants[0]?.id ?? "");
+  const [adding, setAdding] = useState(false);
   const [wishlisted, setWishlisted] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [cartNotice, setCartNotice] = useState<string | null>(null);
+  const [cartNotice, setCartNotice] = useState<{
+    message: string;
+    tone: "success" | "info" | "error";
+    showLoginLink?: boolean;
+    showCartLink?: boolean;
+  } | null>(null);
 
   const activeVariant = variants.find((v) => v.id === selectedVariantId);
   const mrpPaise = activeVariant ? activeVariant.mrpPaise : productMrpPaise;
@@ -67,10 +78,81 @@ export function ProductPurchaseActions({
     }
   }
 
-  function handleCartNudge() {
-    setCartNotice(
-      "Cart & prepaid Razorpay checkout require login (18+ confirmation) and are enabled in Phases 3–4."
-    );
+  async function handleAddToCart() {
+    if (!activeVariant) {
+      setCartNotice({
+        message: "Please select an available pack size.",
+        tone: "info",
+      });
+      return;
+    }
+
+    setAdding(true);
+    setCartNotice(null);
+
+    try {
+      const res = await fetch("/api/cart/items", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "add",
+          productId,
+          variantId: activeVariant.id,
+          qty: 1,
+        }),
+      });
+
+      if (res.status === 401) {
+        const result = addItemToGuestCart({
+          productId,
+          variantId: activeVariant.id,
+          qty: 1,
+          label: `${productName} (${activeVariant.label})`,
+        });
+
+        if (result.limitReached) {
+          setCartNotice({
+            message: "Guest cart is full (25 distinct items max). Sign in to manage your cart.",
+            tone: "error",
+            showLoginLink: true,
+          });
+          return;
+        }
+
+        setCartNotice({
+          message: result.capped
+            ? "Saved to your temporary cart (capped at 10 per item). Sign in to sync your cart and proceed to checkout."
+            : "Saved to your temporary cart. Sign in to sync your cart and proceed to checkout.",
+          tone: "info",
+          showLoginLink: true,
+        });
+        return;
+      }
+
+      if (!res.ok) {
+        const json = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        setCartNotice({
+          message: json?.error?.message ?? "Could not add this item to your cart.",
+          tone: "error",
+        });
+        return;
+      }
+
+      setCartNotice({
+        message: `Added ${productName} (${activeVariant.label}) to your cart.`,
+        tone: "success",
+        showCartLink: true,
+      });
+    } catch {
+      setCartNotice({
+        message: "Network error. Please try again.",
+        tone: "error",
+      });
+    } finally {
+      setAdding(false);
+    }
   }
 
   return (
@@ -143,11 +225,15 @@ export function ProductPurchaseActions({
       <div className="flex flex-wrap gap-3">
         <button
           type="button"
-          onClick={handleCartNudge}
-          disabled={!inStock}
+          onClick={() => void handleAddToCart()}
+          disabled={!inStock || adding || !activeVariant}
           className="flex-1 rounded-xl bg-emerald-800 px-6 py-3 text-sm font-semibold text-white transition hover:bg-emerald-900 disabled:cursor-not-allowed disabled:bg-stone-300 sm:flex-none"
         >
-          {inStock ? "Add to Cart (Prepaid Only)" : "Out of Stock"}
+          {!inStock
+            ? "Out of Stock"
+            : adding
+              ? "Adding..."
+              : "Add to Cart (Prepaid Only)"}
         </button>
         <button
           type="button"
@@ -161,9 +247,34 @@ export function ProductPurchaseActions({
 
       {feedback && <p className="text-xs text-stone-600">{feedback}</p>}
       {cartNotice && (
-        <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-          {cartNotice}
-        </p>
+        <div
+          role={cartNotice.tone === "error" ? "alert" : "status"}
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-xs ${
+            cartNotice.tone === "success"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+              : cartNotice.tone === "error"
+                ? "border-red-200 bg-red-50 text-red-900"
+                : "border-amber-200 bg-amber-50 text-amber-900"
+          }`}
+        >
+          <span>{cartNotice.message}</span>
+          {cartNotice.showLoginLink && (
+            <Link
+              href="/login?next=/cart"
+              className="font-semibold text-emerald-900 underline"
+            >
+              Sign in to continue
+            </Link>
+          )}
+          {cartNotice.showCartLink && (
+            <Link
+              href="/cart"
+              className="font-semibold text-emerald-900 underline"
+            >
+              View cart
+            </Link>
+          )}
+        </div>
       )}
     </div>
   );

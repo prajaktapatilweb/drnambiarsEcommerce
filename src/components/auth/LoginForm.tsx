@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { mergeGuestCartIntoAccount } from "@/lib/guest-cart";
 import {
   isFirebaseClientConfigured,
   signInWithEmail,
@@ -70,6 +71,8 @@ export function LoginForm({ nextPath }: { nextPath: string | null }) {
       );
       return false;
     }
+
+    await mergeGuestCartIntoAccount();
 
     router.push(safeNext);
     router.refresh();

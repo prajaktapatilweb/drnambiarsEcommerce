@@ -4,6 +4,7 @@ import { apiJson, createRequestId, handleRouteError } from "@/lib/api-error";
 import { verifyCsrfOrigin } from "@/lib/csrf";
 import { connectToDatabase } from "@/lib/db";
 import { getEmailService } from "@/lib/email-service";
+import { queueComplaintAcknowledgementEmail } from "@/lib/email-notifications";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { getCurrentSession } from "@/lib/session";
 import { complaintSubmissionSchema } from "@/lib/validators/compliance";
@@ -56,34 +57,46 @@ export async function POST(req: NextRequest) {
       createdAt: new Date(),
     });
 
-    // Queue confirmation copy to customer and alert copy to grievance email via EmailService.
-    // Wired to Resend + BullMQ in Phase 4 (metadata logged >= 1 year, no bodies logged).
+    // Queue complaint acknowledgement via BullMQ (falls back to EmailService metadata log if queue unavailable).
+    const queuedJobId = await queueComplaintAcknowledgementEmail({
+      to: parsed.email,
+      customerName: parsed.name,
+      referenceNumber,
+      category: parsed.category,
+      orderNumber: parsed.orderNumber ?? null,
+    });
+
     const emailService = getEmailService();
     const grievanceEmail = process.env.GRIEVANCE_EMAIL?.trim();
 
-    const emailJobs = [
-      emailService.send({
+    const emailResults = [];
+    if (queuedJobId) {
+      emailResults.push({
+        messageId: `bullmq:${queuedJobId}`,
+        emailType: "complaint_customer_copy" as const,
+        status: "queued" as const,
+      });
+    } else {
+      const directResult = await emailService.send({
         to: parsed.email,
         subject: `Complaint Received — Reference ${referenceNumber}`,
         text: `Dear ${parsed.name},\n\nWe have received your grievance/complaint (Reference: ${referenceNumber}). Our team will acknowledge it within 48 hours and resolve it within 1 month.\n\nCategory: ${parsed.category}${parsed.orderNumber ? `\nOrder Number: ${parsed.orderNumber}` : ""}\n\nDr. Nambiar's Grievance Team`,
         emailType: "complaint_customer_copy",
         referenceId: referenceNumber,
-      }),
-    ];
-
-    if (grievanceEmail) {
-      emailJobs.push(
-        emailService.send({
-          to: grievanceEmail,
-          subject: `New Grievance Submission — ${referenceNumber}`,
-          text: `A new grievance has been submitted.\n\nReference: ${referenceNumber}\nCategory: ${parsed.category}\nOrder Number: ${parsed.orderNumber ?? "N/A"}\nStatus: open`,
-          emailType: "complaint_grievance_alert",
-          referenceId: referenceNumber,
-        })
-      );
+      });
+      emailResults.push(directResult);
     }
 
-    const emailResults = await Promise.all(emailJobs);
+    if (grievanceEmail) {
+      const alertResult = await emailService.send({
+        to: grievanceEmail,
+        subject: `New Grievance Submission — ${referenceNumber}`,
+        text: `A new grievance has been submitted.\n\nReference: ${referenceNumber}\nCategory: ${parsed.category}\nOrder Number: ${parsed.orderNumber ?? "N/A"}\nStatus: open`,
+        emailType: "complaint_grievance_alert",
+        referenceId: referenceNumber,
+      });
+      emailResults.push(alertResult);
+    }
 
     return apiJson(
       {

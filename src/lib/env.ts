@@ -113,3 +113,49 @@ export function getServerAuthEnv(): ServerAuthEnv {
   cachedAuthEnv = parsed.data;
   return cachedAuthEnv;
 }
+
+const serverRazorpayEnvSchema = z.object({
+  RAZORPAY_KEY_ID: z.string().trim().min(1, "RAZORPAY_KEY_ID is required"),
+  RAZORPAY_KEY_SECRET: z.string().trim().min(1, "RAZORPAY_KEY_SECRET is required"),
+  RAZORPAY_WEBHOOK_SECRET: z
+    .string()
+    .trim()
+    .min(1, "RAZORPAY_WEBHOOK_SECRET is required"),
+  CHECKOUT_RESERVATION_TTL_MINUTES: z.coerce
+    .number()
+    .int()
+    .min(5)
+    .max(60)
+    .default(15),
+});
+
+export type ServerRazorpayEnv = z.infer<typeof serverRazorpayEnvSchema>;
+
+let cachedRazorpayEnv: ServerRazorpayEnv | null = null;
+
+/**
+ * Validates and caches server-only Razorpay credentials and reservation TTL.
+ * Never logs or exposes secret values.
+ */
+export function getServerRazorpayEnv(): ServerRazorpayEnv {
+  if (cachedRazorpayEnv) {
+    return cachedRazorpayEnv;
+  }
+
+  const parsed = serverRazorpayEnvSchema.safeParse({
+    RAZORPAY_KEY_ID: process.env.RAZORPAY_KEY_ID,
+    RAZORPAY_KEY_SECRET: process.env.RAZORPAY_KEY_SECRET,
+    RAZORPAY_WEBHOOK_SECRET: process.env.RAZORPAY_WEBHOOK_SECRET,
+    CHECKOUT_RESERVATION_TTL_MINUTES: process.env.CHECKOUT_RESERVATION_TTL_MINUTES,
+  });
+
+  if (!parsed.success) {
+    const missing = parsed.error.issues
+      .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+      .join("; ");
+    throw new Error(`Invalid Razorpay environment configuration: ${missing}`);
+  }
+
+  cachedRazorpayEnv = parsed.data;
+  return cachedRazorpayEnv;
+}
