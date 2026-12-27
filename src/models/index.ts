@@ -95,6 +95,7 @@ export {
   nextCounterSequence,
   allocateOrderNumber,
   allocateInvoiceNumber,
+  allocateCreditNoteNumber,
   type IInvoiceCounter,
 } from "./InvoiceCounter";
 export {
@@ -103,3 +104,27 @@ export {
   type IEmailLog,
   type EmailLogStatus,
 } from "./EmailLog";
+export {
+  Shipment,
+  SHIPMENT_PROVIDERS,
+  SHIPMENT_STATUSES,
+  type IShipment,
+  type IShipmentTrackingEvent,
+  type ShipmentProvider,
+  type ShipmentStatus,
+} from "./Shipment";
+export {
+  ReturnRequest,
+  RETURN_REQUEST_STATUSES,
+  type IReturnRequest,
+  type IReturnRequestItem,
+  type ReturnRequestStatus,
+} from "./ReturnRequest";
+export {
+  Refund,
+  REFUND_TYPES,
+  REFUND_STATUSES,
+  type IRefund,
+  type RefundType,
+  type RefundStatus,
+} from "./Refund";

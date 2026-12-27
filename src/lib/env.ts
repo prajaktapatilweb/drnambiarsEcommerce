@@ -159,3 +159,75 @@ export function getServerRazorpayEnv(): ServerRazorpayEnv {
   cachedRazorpayEnv = parsed.data;
   return cachedRazorpayEnv;
 }
+
+const serverShippingEnvSchema = z.object({
+  COURIER_PROVIDER: z.enum(["shiprocket"]).default("shiprocket"),
+  SHIPROCKET_BASE_URL: z
+    .string()
+    .trim()
+    .url("SHIPROCKET_BASE_URL must be a valid URL")
+    .default("https://apiv2.shiprocket.in/v1/external"),
+  SHIPROCKET_EMAIL: z.string().trim().optional().default(""),
+  SHIPROCKET_PASSWORD: z.string().optional().default(""),
+  SHIPROCKET_PICKUP_LOCATION: z.string().trim().default("Primary"),
+  SHIPROCKET_PICKUP_PINCODE: z
+    .string()
+    .trim()
+    .regex(/^[1-9][0-9]{5}$/, "SHIPROCKET_PICKUP_PINCODE must be a valid 6-digit Indian pincode")
+    .optional(),
+  SHIPPING_WEBHOOK_SECRET: z.string().trim().optional().default(""),
+  SHIPPING_DEFAULT_LENGTH_CM: z.coerce.number().positive().default(15),
+  SHIPPING_DEFAULT_BREADTH_CM: z.coerce.number().positive().default(15),
+  SHIPPING_DEFAULT_HEIGHT_CM: z.coerce.number().positive().default(10),
+  SHIPPING_DEFAULT_WEIGHT_GRAMS: z.coerce.number().int().positive().default(250),
+});
+
+export type ServerShippingEnv = z.infer<typeof serverShippingEnvSchema>;
+
+let cachedShippingEnv: ServerShippingEnv | null = null;
+
+/**
+ * Validates and caches server-only shipping/courier environment variables.
+ * Supports fallback from legacy COURIER_API_* / COURIER_WEBHOOK_SECRET names.
+ * Never logs or exposes secret values.
+ */
+export function getServerShippingEnv(): ServerShippingEnv {
+  if (cachedShippingEnv) {
+    return cachedShippingEnv;
+  }
+
+  const parsed = serverShippingEnvSchema.safeParse({
+    COURIER_PROVIDER: process.env.COURIER_PROVIDER || undefined,
+    SHIPROCKET_BASE_URL: process.env.SHIPROCKET_BASE_URL || undefined,
+    SHIPROCKET_EMAIL:
+      process.env.SHIPROCKET_EMAIL ?? process.env.COURIER_API_EMAIL ?? "",
+    SHIPROCKET_PASSWORD:
+      process.env.SHIPROCKET_PASSWORD ?? process.env.COURIER_API_PASSWORD ?? "",
+    SHIPROCKET_PICKUP_LOCATION:
+      process.env.SHIPROCKET_PICKUP_LOCATION || undefined,
+    SHIPROCKET_PICKUP_PINCODE:
+      process.env.SHIPROCKET_PICKUP_PINCODE || undefined,
+    SHIPPING_WEBHOOK_SECRET:
+      process.env.SHIPPING_WEBHOOK_SECRET ??
+      process.env.COURIER_WEBHOOK_SECRET ??
+      "",
+    SHIPPING_DEFAULT_LENGTH_CM:
+      process.env.SHIPPING_DEFAULT_LENGTH_CM || undefined,
+    SHIPPING_DEFAULT_BREADTH_CM:
+      process.env.SHIPPING_DEFAULT_BREADTH_CM || undefined,
+    SHIPPING_DEFAULT_HEIGHT_CM:
+      process.env.SHIPPING_DEFAULT_HEIGHT_CM || undefined,
+    SHIPPING_DEFAULT_WEIGHT_GRAMS:
+      process.env.SHIPPING_DEFAULT_WEIGHT_GRAMS || undefined,
+  });
+
+  if (!parsed.success) {
+    const missing = parsed.error.issues
+      .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+      .join("; ");
+    throw new Error(`Invalid shipping environment configuration: ${missing}`);
+  }
+
+  cachedShippingEnv = parsed.data;
+  return cachedShippingEnv;
+}

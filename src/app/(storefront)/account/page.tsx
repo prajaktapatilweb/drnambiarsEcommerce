@@ -43,10 +43,14 @@ export default async function AccountPage() {
             <p>
               <strong>Sign-in method:</strong> {session.provider}
             </p>
-            <p className="pt-1 text-xs text-stone-500">
-              Order history and returns management will be available after Phase 4
-              and Phase 5 launch.
-            </p>
+            <div className="pt-3">
+              <Link
+                href="/account/orders"
+                className="inline-flex rounded-lg bg-emerald-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-emerald-900"
+              >
+                View My Orders
+              </Link>
+            </div>
           </div>
         ) : (
           <div className="space-y-3 text-sm text-stone-700">

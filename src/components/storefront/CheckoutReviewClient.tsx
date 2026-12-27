@@ -20,6 +20,17 @@ interface SavedAddress {
   isDefault: boolean;
 }
 
+interface ServiceabilityStatus {
+  pincode: string;
+  loading: boolean;
+  serviceable: boolean | null;
+  configured: boolean;
+  estimatedDeliveryDays: number | null;
+  etd: string | null;
+  courierName: string | null;
+  message?: string;
+}
+
 const EMPTY_FORM = {
   recipient: "",
   phone: "",
@@ -42,7 +53,76 @@ export function CheckoutReviewClient() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [savingAddress, setSavingAddress] = useState(false);
   const [isAdultConfirmed, setIsAdultConfirmed] = useState(false);
+  const [serviceability, setServiceability] =
+    useState<ServiceabilityStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const checkServiceability = useCallback(async (pincode: string) => {
+    const trimmed = pincode.trim();
+    if (!/^[1-9][0-9]{5}$/.test(trimmed)) {
+      setServiceability(null);
+      return;
+    }
+
+    setServiceability({
+      pincode: trimmed,
+      loading: true,
+      serviceable: null,
+      configured: true,
+      estimatedDeliveryDays: null,
+      etd: null,
+      courierName: null,
+    });
+
+    try {
+      const res = await fetch(
+        `/api/shipping/serviceability?pincode=${encodeURIComponent(trimmed)}`,
+        { cache: "no-store" }
+      );
+      if (!res.ok) {
+        setServiceability({
+          pincode: trimmed,
+          loading: false,
+          serviceable: null,
+          configured: false,
+          estimatedDeliveryDays: null,
+          etd: null,
+          courierName: null,
+          message: "Unable to verify pincode serviceability right now.",
+        });
+        return;
+      }
+      const json = (await res.json()) as {
+        serviceable: boolean;
+        configured: boolean;
+        estimatedDeliveryDays: number | null;
+        etd: string | null;
+        courierName: string | null;
+        message?: string;
+      };
+      setServiceability({
+        pincode: trimmed,
+        loading: false,
+        serviceable: json.serviceable,
+        configured: json.configured,
+        estimatedDeliveryDays: json.estimatedDeliveryDays,
+        etd: json.etd,
+        courierName: json.courierName,
+        message: json.message,
+      });
+    } catch {
+      setServiceability({
+        pincode: trimmed,
+        loading: false,
+        serviceable: null,
+        configured: false,
+        estimatedDeliveryDays: null,
+        etd: null,
+        courierName: null,
+        message: "Network error while checking pincode serviceability.",
+      });
+    }
+  }, []);
 
   const loadPricing = useCallback(async (addressId: string) => {
     const query = addressId
@@ -73,6 +153,9 @@ export function CheckoutReviewClient() {
       if (list.length === 0) {
         setShowAddressForm(true);
       }
+      if (defaultAddr?.pincode) {
+        void checkServiceability(defaultAddr.pincode);
+      }
       await loadPricing(activeId);
     } catch (err: unknown) {
       setError(
@@ -81,7 +164,7 @@ export function CheckoutReviewClient() {
     } finally {
       setLoading(false);
     }
-  }, [loadPricing]);
+  }, [checkServiceability, loadPricing]);
 
   useEffect(() => {
     void loadInitial();
@@ -90,6 +173,10 @@ export function CheckoutReviewClient() {
   async function handleSelectAddress(id: string) {
     setSelectedAddressId(id);
     setError(null);
+    const chosen = addresses.find((a) => a.id === id);
+    if (chosen?.pincode) {
+      void checkServiceability(chosen.pincode);
+    }
     try {
       await loadPricing(id);
     } catch {
@@ -135,6 +222,7 @@ export function CheckoutReviewClient() {
       setSelectedAddressId(created.id);
       setForm(EMPTY_FORM);
       setShowAddressForm(false);
+      void checkServiceability(created.pincode);
       await loadPricing(created.id);
     } catch {
       setError("Network error while saving address.");
@@ -189,8 +277,17 @@ export function CheckoutReviewClient() {
     );
   }
 
+  const isServiceabilityBlocked =
+    serviceability !== null &&
+    !serviceability.loading &&
+    serviceability.configured &&
+    serviceability.serviceable === false;
+
   const canProceed =
-    isAdultConfirmed && Boolean(selectedAddressId) && pricing.isCheckoutEligible;
+    isAdultConfirmed &&
+    Boolean(selectedAddressId) &&
+    pricing.isCheckoutEligible &&
+    !isServiceabilityBlocked;
 
   return (
     <div className="space-y-6">
@@ -432,6 +529,54 @@ export function CheckoutReviewClient() {
                   </button>
                 </div>
               </form>
+            )}
+
+            {serviceability && (
+              <div
+                role="status"
+                aria-live="polite"
+                className={`rounded-xl border px-4 py-3 text-xs ${
+                  serviceability.loading
+                    ? "border-stone-200 bg-stone-50 text-stone-600"
+                    : !serviceability.configured
+                      ? "border-amber-200 bg-amber-50 text-amber-900"
+                      : serviceability.serviceable
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                        : "border-red-200 bg-red-50 text-red-800"
+                }`}
+              >
+                {serviceability.loading ? (
+                  <span>
+                    Checking delivery serviceability for pincode{" "}
+                    <strong>{serviceability.pincode}</strong>...
+                  </span>
+                ) : !serviceability.configured ? (
+                  <span>
+                    <strong>Pincode {serviceability.pincode}:</strong>{" "}
+                    {serviceability.message ??
+                      "Live courier serviceability check is pending configuration."}
+                  </span>
+                ) : serviceability.serviceable ? (
+                  <span>
+                    <strong>Serviceable ({serviceability.pincode}):</strong>{" "}
+                    Delivery available
+                    {serviceability.estimatedDeliveryDays
+                      ? ` in approx. ${serviceability.estimatedDeliveryDays} day${serviceability.estimatedDeliveryDays === 1 ? "" : "s"}`
+                      : ""}
+                    {serviceability.etd ? ` (ETA: ${serviceability.etd})` : ""}
+                    {serviceability.courierName
+                      ? ` via ${serviceability.courierName}`
+                      : ""}
+                    .
+                  </span>
+                ) : (
+                  <span>
+                    <strong>Not serviceable ({serviceability.pincode}):</strong>{" "}
+                    {serviceability.message ??
+                      "Delivery is currently not available to this pincode. Please select another address."}
+                  </span>
+                )}
+              </div>
             )}
           </section>
 

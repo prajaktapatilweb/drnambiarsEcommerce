@@ -18,6 +18,8 @@ import {
 } from "../lib/queues";
 import { reconcileRazorpayWindow } from "../lib/reconciliation";
 import { markOrderPaidOrAutoRefund } from "../lib/order-settlement";
+import { getCourierProvider } from "../lib/shipping";
+import { applyTrackingUpdateFromWebhook } from "../lib/shipping/shipment-service";
 import { Order, User, WebhookEvent } from "../models";
 
 async function forwardToDeadLetter(
@@ -191,6 +193,16 @@ async function startWorkers() {
             actor: "worker:webhook-razorpay",
           });
         }
+      } else if (doc.provider === "courier") {
+        const courier = getCourierProvider();
+        const parsedEvent = courier.parseWebhook(
+          doc.payload,
+          JSON.stringify(doc.payload)
+        );
+        await applyTrackingUpdateFromWebhook({
+          ...parsedEvent,
+          eventId: doc.providerEventId,
+        });
       }
 
       doc.status = "processed";

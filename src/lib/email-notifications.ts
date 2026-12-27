@@ -156,3 +156,150 @@ export async function queueAdminLowStockAlert(params: {
     ].join("\n"),
   });
 }
+
+export async function queueOrderShippedEmail(params: {
+  to: string;
+  customerName: string;
+  orderNumber: string;
+  orderId: string;
+  awbCode?: string | null;
+  courierName?: string | null;
+  trackingUrl?: string | null;
+}): Promise<string | null> {
+  return enqueueEmailJob({
+    to: params.to,
+    emailType: "order_shipped",
+    referenceId: params.orderNumber,
+    orderId: params.orderId,
+    subject: `Order Shipped — ${params.orderNumber}`,
+    text: [
+      `Dear ${params.customerName || "Customer"},`,
+      "",
+      `Good news! Your order ${params.orderNumber} has been dispatched.`,
+      params.courierName ? `Courier: ${params.courierName}` : null,
+      params.awbCode ? `AWB / Tracking Number: ${params.awbCode}` : null,
+      params.trackingUrl ? `Track your shipment: ${params.trackingUrl}` : null,
+      "",
+      "You can also view tracking updates anytime under My Orders.",
+      "",
+      "Dr. Nambiar's Support",
+    ]
+      .filter((line): line is string => line !== null)
+      .join("\n"),
+  });
+}
+
+export async function queueOrderDeliveredEmail(params: {
+  to: string;
+  customerName: string;
+  orderNumber: string;
+  orderId: string;
+  awbCode?: string | null;
+}): Promise<string | null> {
+  return enqueueEmailJob({
+    to: params.to,
+    emailType: "order_delivered",
+    referenceId: params.orderNumber,
+    orderId: params.orderId,
+    subject: `Order Delivered — ${params.orderNumber}`,
+    text: [
+      `Dear ${params.customerName || "Customer"},`,
+      "",
+      `Your order ${params.orderNumber} has been delivered.`,
+      params.awbCode ? `AWB / Tracking Number: ${params.awbCode}` : null,
+      "",
+      "If you have any questions or concerns regarding your delivery, please visit our Grievance & Support page.",
+      "",
+      "Thank you for choosing Dr. Nambiar's.",
+    ]
+      .filter((line): line is string => line !== null)
+      .join("\n"),
+  });
+}
+
+export async function queueOrderCancelledEmail(params: {
+  to: string;
+  customerName: string;
+  orderNumber: string;
+  orderId: string;
+  reason?: string | null;
+}): Promise<string | null> {
+  return enqueueEmailJob({
+    to: params.to,
+    emailType: "order_cancelled",
+    referenceId: params.orderNumber,
+    orderId: params.orderId,
+    subject: `Order Cancelled — ${params.orderNumber}`,
+    text: [
+      `Dear ${params.customerName || "Customer"},`,
+      "",
+      `Your order ${params.orderNumber} has been cancelled.`,
+      params.reason ? `Reason: ${params.reason}` : null,
+      "",
+      "If your order was prepaid, any eligible refund will be processed to your original payment method and confirmed by email.",
+      "",
+      "Dr. Nambiar's Support",
+    ]
+      .filter((line): line is string => line !== null)
+      .join("\n"),
+  });
+}
+
+export async function queueReturnReceivedEmail(params: {
+  to: string;
+  customerName: string;
+  orderNumber: string;
+  orderId: string;
+}): Promise<string | null> {
+  return enqueueEmailJob({
+    to: params.to,
+    emailType: "return_received",
+    referenceId: params.orderNumber,
+    orderId: params.orderId,
+    subject: `Return Received — Order ${params.orderNumber}`,
+    text: [
+      `Dear ${params.customerName || "Customer"},`,
+      "",
+      `We have received your returned parcel for order ${params.orderNumber} at our facility.`,
+      "Our team will complete quality inspection shortly and follow up regarding your refund status.",
+      "",
+      "Dr. Nambiar's Support",
+    ].join("\n"),
+  });
+}
+
+export async function queueRefundProcessedEmail(params: {
+  to: string;
+  customerName: string;
+  orderNumber: string;
+  orderId: string;
+  amountPaise: number;
+  creditNoteNumber?: string | null;
+  razorpayRefundId?: string | null;
+  creditNotePdf?: EmailAttachment;
+}): Promise<string | null> {
+  return enqueueEmailJob({
+    to: params.to,
+    emailType: "refund_processed",
+    referenceId: params.creditNoteNumber ?? params.orderNumber,
+    orderId: params.orderId,
+    subject: `Refund Processed — Order ${params.orderNumber}`,
+    text: [
+      `Dear ${params.customerName || "Customer"},`,
+      "",
+      `A refund of ${formatPaiseToInr(params.amountPaise)} for order ${params.orderNumber} has been processed.`,
+      params.razorpayRefundId ? `Refund Reference: ${params.razorpayRefundId}` : null,
+      params.creditNoteNumber ? `Credit Note Number: ${params.creditNoteNumber}` : null,
+      "",
+      params.creditNotePdf
+        ? "Your GST Credit Note PDF is attached to this email."
+        : "Your GST Credit Note will be available in your order details.",
+      "Please allow 5–7 business days for the amount to reflect in your original payment account.",
+      "",
+      "Dr. Nambiar's Support",
+    ]
+      .filter((line): line is string => line !== null)
+      .join("\n"),
+    attachments: params.creditNotePdf ? [params.creditNotePdf] : undefined,
+  });
+}

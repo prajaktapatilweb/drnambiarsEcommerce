@@ -69,3 +69,9 @@ export async function allocateInvoiceNumber(session?: ClientSession): Promise<st
   const seq = await nextCounterSequence(`invoice_${fy}`, session);
   return `INV-${fy.replace("_", "-")}-${String(seq).padStart(6, "0")}`;
 }
+
+export async function allocateCreditNoteNumber(session?: ClientSession): Promise<string> {
+  const fy = getIndianFinancialYearKey();
+  const seq = await nextCounterSequence(`credit_note_${fy}`, session);
+  return `CN-${fy.replace("_", "-")}-${String(seq).padStart(6, "0")}`;
+}

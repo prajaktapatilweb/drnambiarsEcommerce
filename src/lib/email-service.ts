@@ -10,6 +10,9 @@ export type EmailType =
   | "order_confirmation"
   | "payment_failed"
   | "order_shipped"
+  | "order_delivered"
+  | "order_cancelled"
+  | "return_received"
   | "refund_processed"
   | "admin_new_order_alert"
   | "admin_low_stock_alert";

@@ -110,6 +110,9 @@ export interface IOrder {
   shipment: IOrderShipment;
   paidAt: Date | null;
   cancelledAt: Date | null;
+  cancelReason: string | null;
+  returnRequestedAt: Date | null;
+  returnReason: string | null;
   refundedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -247,6 +250,9 @@ const OrderSchema = new Schema<IOrder>(
     shipment: { type: OrderShipmentSchema, default: () => ({}) },
     paidAt: { type: Date, default: null },
     cancelledAt: { type: Date, default: null },
+    cancelReason: { type: String, default: null, trim: true },
+    returnRequestedAt: { type: Date, default: null },
+    returnReason: { type: String, default: null, trim: true },
     refundedAt: { type: Date, default: null },
   },
   {
