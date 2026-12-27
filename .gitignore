@@ -1,0 +1,30 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# Next.js build output
+/.next/
+/out/
+/build/
+
+# Environment variables (never commit secrets)
+.env
+.env.*
+!.env.example
+
+# Debug & logs
+npm-debug.log*
+*.log
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+
+# Local uploads / media
+/uploads/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
