@@ -95,4 +95,38 @@ GRIEVANCE_EMAIL
 NEXT_PUBLIC_GA_MEASUREMENT_ID
 ```
 
+## 6. Final Go-Live Smoke Test & Client Handover Checklist
+
+Execute these checks in order after deploying the production release to the Indian-region VPS:
+
+### 6.1 Infrastructure, TLS & Backups
+- [ ] `nginx -t && systemctl reload nginx` passes with [ops/nginx/drnambiars.conf](../ops/nginx/drnambiars.conf); verify `https://www.drnambiars.com/api/health` returns HTTP `200` (MongoDB + Valkey healthy).
+- [ ] Confirm HTTP → HTTPS and apex → `www` redirects work; confirm HSTS, CSP, `X-Content-Type-Options: nosniff`, and Brotli headers are present.
+- [ ] Confirm ports `27017` (MongoDB) and `6379` (Valkey) are unreachable externally.
+- [ ] Run `ops/scripts/backup.sh` and confirm encrypted archive lands off-VPS; execute `ops/scripts/restore-test.sh` and confirm collection counts match.
+- [ ] Confirm `pm2 status` shows `drnambiar-web` and `drnambiar-worker` online and `pm2 save && pm2 startup` configured.
+
+### 6.2 Email DNS & Deliverability (Resend)
+- [ ] Verify **SPF**, **DKIM**, and **DMARC** DNS records are green in Resend for `orders@drnambiars.com` (or client-confirmed sender).
+- [ ] Trigger a test transactional email and verify inbox delivery (not spam) across Gmail and at least one other provider.
+- [ ] Confirm `emailLogs` stores `messageId`, `emailType`, timestamp, and status — with **no email body**.
+
+### 6.3 Live ₹1 Razorpay Payment, Invoice, Refund & Credit Note
+- [ ] Place a real **₹1** prepaid test order using a verified customer account (18+ checkbox confirmed).
+- [ ] Verify stock decrements atomically, `order.orderStatus === "paid"`, and sequential GST invoice number (`INV-YYYY-YY-XXXXXX`) is assigned.
+- [ ] Download invoice PDF and verify `₹` renders properly and Seller Name matches Platform Name font size (2026 Rules parity).
+- [ ] Process a **₹1** refund via `finance_refund_staff` / `super_admin` (`POST /api/admin/orders/[id]/refund`), verify Razorpay refund receipt, verify sequential Credit Note (`CN-YYYY-YY-XXXXXX`), and verify refund email delivery.
+
+### 6.4 Live Shiprocket Serviceability, AWB & Tracking Webhook
+- [ ] Verify `/api/shipping/serviceability?pincode=<test>` returns live courier ETA.
+- [ ] Pack and create a shipment via `/admin/orders/[orderNumber]`, confirm `shiprocketOrderId`, `shipmentId`, `awbCode`, and tracking link appear in Customer **My Orders**.
+- [ ] Confirm duplicate shipment creation returns HTTP `409 Conflict`.
+- [ ] Configure Shiprocket tracking webhook pointing to `https://www.drnambiars.com/api/webhooks/shipping/track` with `x-api-key: <SHIPPING_WEBHOOK_SECRET>` (note: route path intentionally excludes restricted substrings).
+- [ ] Verify incoming test webhook returns HTTP `200`, enqueues BullMQ job, updates status monotonically, and sends `shipped` / `delivered` emails.
+
+### 6.5 Security & Client Handover Items
+- [ ] Run Playwright Chromium tests against staging (`npx playwright test`) and review the OWASP ZAP baseline scan report (`zap-scan.yml`) — resolve any Critical/High findings.
+- [ ] Confirm all **Pending client** items in [QUESTIONS.md](QUESTIONS.md) are finalized (legal entity details, GSTIN, seller state, HSN/GST %, FSSAI/AYUSH licences, grievance officer contact, approved policy copy, named Ayurvedic product approver, refund limits, backup frequency, patch SLA, licence rule acceptance).
+- [ ] Hand over repository access, PM2/Nginx/backup runbook, incident escalation contacts ([INCIDENT-RESPONSE.md](INCIDENT-RESPONSE.md)), and confirm owner Google 2SV is active.
+
 > **Rule:** Never commit `.env` files or paste live secrets into documentation, chat, or source code.

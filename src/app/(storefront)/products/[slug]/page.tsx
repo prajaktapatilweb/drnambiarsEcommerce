@@ -1,13 +1,62 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProductGallery } from "@/components/storefront/ProductGallery";
 import { ProductPurchaseActions } from "@/components/storefront/ProductPurchaseActions";
 import { getPublicProductBySlug } from "@/lib/catalog";
+import { computeEffectivePricePaise } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
 
+function getSiteUrl(): string {
+  const raw = process.env.APP_URL?.trim() || "https://www.drnambiars.com";
+  return raw.replace(/\/+$/, "");
+}
+
 interface ProductDetailPageProps {
   params: Promise<{ slug: string }>;
+}
+
+export async function generateMetadata({
+  params,
+}: ProductDetailPageProps): Promise<Metadata> {
+  const { slug } = await params;
+  const product = await getPublicProductBySlug(slug);
+
+  if (!product) {
+    return {
+      title: "Product Not Found | Dr. Nambiar's",
+      robots: { index: false, follow: false },
+    };
+  }
+
+  const siteUrl = getSiteUrl();
+  const canonicalUrl = `${siteUrl}/products/${encodeURIComponent(product.slug)}`;
+  const rawDesc =
+    product.description?.trim() ||
+    `${product.name} manufactured in India by ${product.manufacturer}.`;
+  const description = rawDesc.slice(0, 160);
+  const primaryImage = product.images[0]?.path
+    ? product.images[0].path.startsWith("http")
+      ? product.images[0].path
+      : `${siteUrl}${product.images[0].path}`
+    : undefined;
+
+  return {
+    title: `${product.name} | Dr. Nambiar's`,
+    description,
+    alternates: {
+      canonical: canonicalUrl,
+    },
+    openGraph: {
+      type: "website",
+      url: canonicalUrl,
+      title: `${product.name} | Dr. Nambiar's`,
+      description,
+      siteName: "Dr. Nambiar's",
+      ...(primaryImage ? { images: [{ url: primaryImage, alt: product.name }] } : {}),
+    },
+  };
 }
 
 export default async function ProductDetailPage({ params }: ProductDetailPageProps) {
@@ -19,11 +68,58 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
     notFound();
   }
 
+  const siteUrl = getSiteUrl();
+  const canonicalUrl = `${siteUrl}/products/${encodeURIComponent(product.slug)}`;
+  const effectivePricePaise = computeEffectivePricePaise(
+    product.mrpPaise,
+    product.salePricePaise
+  );
+  const primaryImage = product.images[0]?.path
+    ? product.images[0].path.startsWith("http")
+      ? product.images[0].path
+      : `${siteUrl}${product.images[0].path}`
+    : undefined;
+
+  const productJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product.name,
+    sku: product.sku,
+    description:
+      product.description?.trim() ||
+      `${product.name} manufactured in India by ${product.manufacturer}.`,
+    ...(primaryImage ? { image: [primaryImage] } : {}),
+    brand: {
+      "@type": "Brand",
+      name: "Dr. Nambiar's",
+    },
+    countryOfOrigin: product.countryOfOrigin,
+    offers: {
+      "@type": "Offer",
+      url: canonicalUrl,
+      priceCurrency: "INR",
+      price: (effectivePricePaise / 100).toFixed(2),
+      availability: product.inStock
+        ? "https://schema.org/InStock"
+        : "https://schema.org/OutOfStock",
+      seller: {
+        "@type": "Organization",
+        name: product.manufacturer || "Dr. Nambiar's",
+      },
+    },
+  };
+
+  const safeJsonLd = JSON.stringify(productJsonLd).replace(/</g, "\\u003c");
+
   const typeLabel =
     product.productType === "ayurvedic_medicine" ? "Ayurvedic Medicine" : "FSSAI Food";
 
   return (
     <div className="space-y-10">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: safeJsonLd }}
+      />
       <nav aria-label="Breadcrumb" className="text-xs text-stone-500">
         <Link href="/" className="hover:text-emerald-800">Home</Link>
         <span className="mx-2">/</span>

@@ -45,21 +45,25 @@ Enforced via Nginx and/or Next.js config (tuned during Phase 3 once exact script
 
 ---
 
-## 4. OWASP ASVS Level 2 Internal Checklist Domains
+## 4. OWASP ASVS Level 2 Internal Verification Checklist
 
-Track pass/fail evidence before Phase 6 go-live across:
-- **V1 Architecture & Threat Modeling**
-- **V2 Authentication** (Firebase, email verification, staff Google+2SV)
-- **V3 Session Management** (cookie flags, revocation, staff TTL)
-- **V4 Access Control** (deny-by-default RBAC, IDOR checks)
-- **V5 Validation, Sanitization & Encoding** (Zod `.strict()`, `sanitizeFilter`, output escaping)
-- **V6 Cryptography** (HS256 secret length/rotation, TLS, encrypted off-VPS backups)
-- **V7 Error Handling & Logging** (safe error envelope, Pino redaction, 180d/1y retention)
-- **V8 Data Protection** (no secrets in code, no passwords, no product names in logs/analytics)
-- **V9 Communications** (HTTPS/TLS everywhere, HSTS)
-- **V12 Files & Resources** (magic bytes, SVG rejection, `sharp` WebP, UUID paths)
-- **V13 API & Web Service** (rate limits, webhook HMAC, idempotency, CSRF/CORS)
-- **V14 Configuration** (hardened VPS, Dependabot, `gitleaks`, licence audit, OWASP ZAP)
+Status legend: `IMPLEMENTED` (code/config in repo) · `PENDING_OPS` (verified during VPS/staging run) · `PENDING_CLIENT` (awaits client input/sign-off).
+
+| Domain | Control Requirement | Status | Evidence / File Path |
+| :--- | :--- | :--- | :--- |
+| **V1 Architecture** | Separate test/staging and production environments; no secrets in repo | `IMPLEMENTED` | [DEPLOYMENT.md](DEPLOYMENT.md), [.env.example](../.env.example), [.github/workflows/ci.yml](../.github/workflows/ci.yml) |
+| **V2 Authentication** | Firebase Auth (no app-stored passwords), email verification, Google-only + 2SV for owner/staff | `IMPLEMENTED` | `src/lib/firebase-admin.ts`, `src/app/api/auth/session/route.ts`, `tests/rbac-sessions.test.ts` |
+| **V3 Session Management** | HS256 JWT (`jose`) in `HttpOnly; Secure; SameSite=Lax` cookie + revocable MongoDB session, short staff TTL | `IMPLEMENTED` | `src/lib/session.ts`, `src/models/Session.ts`, `src/app/api/auth/logout/route.ts` |
+| **V4 Access Control** | Deny-by-default RBAC in every route/action; `requireOwnership` cross-customer isolation; `support_staff` PII masking | `IMPLEMENTED` | `src/lib/rbac.ts`, `src/app/api/orders/[orderNumber]/route.ts`, `src/app/api/admin/**`, `tests/rbac-sessions.test.ts` |
+| **V5 Validation & Encoding** | `.strict()` Zod schemas at boundaries; `mongoose.set('sanitizeFilter', true)`; React escaping; no unsafe HTML | `IMPLEMENTED` | `src/lib/validators/*.ts`, `src/lib/db.ts`, JSON-LD `<` escape in `src/app/(storefront)/products/[slug]/page.tsx` |
+| **V6 Cryptography** | Strong `JWT_SECRET` (≥32 chars), timing-safe HMAC/API-key checks, TLS 1.2/1.3, AES-256-PBKDF2 encrypted backups | `IMPLEMENTED` | `src/lib/env.ts`, `src/lib/razorpay.ts`, `src/app/api/webhooks/shipping/track/route.ts`, `ops/scripts/backup.sh` |
+| **V7 Error Handling & Logging** | Safe error envelope (no stack traces), Pino redaction (secrets, PII, email bodies, product names), 180d/1y retention | `IMPLEMENTED` | `src/lib/api-error.ts`, `src/lib/logger.ts`, `tests/logger-redaction.test.ts` |
+| **V8 Data Protection** | DPDP privacy notice, unticked analytics consent + withdrawal, no passwords/email bodies/product names in logs | `IMPLEMENTED` | `src/app/(storefront)/account/page.tsx`, `src/models/EmailLog.ts`, `src/lib/email-service.ts` |
+| **V9 Communications** | HTTPS-only with HSTS preload, strict CSP, `nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY` | `IMPLEMENTED` | `ops/nginx/drnambiars.conf` (verify live via TLS test at go-live) |
+| **V12 Files & Resources** | Magic-byte check, reject SVG, `sharp` WebP re-encode, random UUID filenames, read-only Nginx `/uploads/` | `IMPLEMENTED` | `src/lib/image-upload.ts`, `ops/nginx/drnambiars.conf` |
+| **V13 API & Web Service** | Valkey rate limiting, CSRF origin check, webhook HMAC/API-key auth, durable inbox, idempotency, `opossum` + `AbortController` | `IMPLEMENTED` | `src/lib/rate-limit.ts`, `src/lib/csrf.ts`, `src/lib/resilience.ts`, `src/app/api/webhooks/**`, `src/lib/refunds.ts` |
+| **V14 Configuration** | `gitleaks`, Dependabot, licence check, OWASP ZAP baseline scan, SSH auto-rollback, encrypted restore drill | `PENDING_OPS` | `.github/workflows/ci.yml`, `.github/dependabot.yml`, `.github/workflows/zap-scan.yml`, `.github/workflows/deploy.yml`, `ops/scripts/restore-test.sh` |
+| **V14 Client Items** | Written acceptance of licence rule (`caniuse-lite` `CC-BY-4.0` + 2 exceptions), patch SLA, backup frequency | `PENDING_CLIENT` | [QUESTIONS.md](QUESTIONS.md) |
 
 ---
 
