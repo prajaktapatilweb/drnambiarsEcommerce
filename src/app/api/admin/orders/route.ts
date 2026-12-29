@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import mongoose from "mongoose";
 import { apiJson, handleRouteError } from "@/lib/api-error";
 import { connectToDatabase } from "@/lib/db";
 import {
@@ -90,7 +91,7 @@ export async function GET(req: NextRequest) {
     ]);
 
     const userIds = Array.from(new Set(orders.map((o) => o.userId.toString())));
-    const users = await User.find({ _id: { $in: userIds } })
+    const users = await User.find({ _id: mongoose.trusted({ $in: userIds }) })
       .select({ email: 1, name: 1 })
       .lean();
     const userMap = new Map(users.map((u) => [u._id.toString(), u]));

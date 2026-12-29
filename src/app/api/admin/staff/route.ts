@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import mongoose from "mongoose";
 import { requireSuperAdmin } from "@/lib/admin-guard";
 import { apiError, apiJson, handleRouteError } from "@/lib/api-error";
 import { recordAuditLog } from "@/lib/audit";
@@ -16,7 +17,7 @@ export async function GET(req: NextRequest) {
   try {
     await connectToDatabase();
     const staff = await User.find({
-      role: { $ne: "customer" },
+      role: mongoose.trusted({ $ne: "customer" }),
     })
       .select("_id email name role provider emailVerified isActive lastLoginAt createdAt")
       .sort({ role: 1, email: 1 })

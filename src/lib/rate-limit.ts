@@ -42,6 +42,32 @@ const BUCKET_CONFIGS: Record<RateLimitBucket, BucketConfig> = {
 
 const limiterCache = new Map<RateLimitBucket, RateLimiterRedis>();
 
+const RATE_LIMIT_TIMEOUT_MS = 1_000;
+const VALKEY_FAILURE_COOLDOWN_MS = 30_000;
+
+let valkeyUnreachableUntilMs = 0;
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error("Rate limit backend timeout"));
+    }, timeoutMs);
+    if (typeof timer.unref === "function") {
+      timer.unref();
+    }
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err: unknown) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 function getClientKey(req: NextRequest): string {
   const forwarded = req.headers.get("x-forwarded-for");
   const rawIp =
@@ -87,6 +113,10 @@ export async function enforceRateLimit(
   bucket: RateLimitBucket,
   requestId: string
 ): Promise<NextResponse | null> {
+  if (Date.now() < valkeyUnreachableUntilMs) {
+    return null;
+  }
+
   const limiter = getLimiter(bucket);
   if (!limiter) {
     return null;
@@ -94,7 +124,7 @@ export async function enforceRateLimit(
 
   const key = getClientKey(req);
   try {
-    await limiter.consume(key, 1);
+    await withTimeout(limiter.consume(key, 1), RATE_LIMIT_TIMEOUT_MS);
     return null;
   } catch (err: unknown) {
     if (
@@ -117,7 +147,8 @@ export async function enforceRateLimit(
       return res;
     }
 
-    // Valkey connectivity error — fail open safely without leaking internal details.
+    // Valkey connectivity error or timeout — back off briefly and fail open safely without leaking internal details.
+    valkeyUnreachableUntilMs = Date.now() + VALKEY_FAILURE_COOLDOWN_MS;
     return null;
   }
 }

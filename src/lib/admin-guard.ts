@@ -1,16 +1,20 @@
 import type { NextRequest } from "next/server";
 import { requireRole, type GuardResult } from "./rbac";
-import type { UserRole } from "@/models/User";
+import {
+  ALL_STAFF_ROLES,
+  CATALOG_EDITOR_ROLES,
+  ORDER_ADMIN_ROLES,
+  STORE_ADMIN_ROLES,
+  SUPER_ADMIN_ONLY,
+} from "./roles";
 
-export const CATALOG_EDITOR_ROLES: UserRole[] = [
-  "super_admin",
-  "store_admin",
-  "catalog_manager",
-];
-
-export const STORE_ADMIN_ROLES: UserRole[] = ["super_admin", "store_admin"];
-
-export const SUPER_ADMIN_ONLY: UserRole[] = ["super_admin"];
+export {
+  ALL_STAFF_ROLES,
+  CATALOG_EDITOR_ROLES,
+  ORDER_ADMIN_ROLES,
+  STORE_ADMIN_ROLES,
+  SUPER_ADMIN_ONLY,
+};
 
 /**
  * Convenience wrapper delegating directly to deny-by-default `requireRole`.

@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { signOutFirebaseClient } from "@/lib/firebase-client";
 
 interface SearchPreviewItem {
   id: string;
@@ -11,13 +12,69 @@ interface SearchPreviewItem {
   categoryName: string;
 }
 
-export function StoreHeader() {
+export interface HeaderUser {
+  name: string;
+  email: string;
+  isStaff: boolean;
+}
+
+function getDisplayName(user: HeaderUser): string {
+  const trimmed = user.name.trim();
+  if (trimmed.length > 0) {
+    return trimmed.split(/\s+/)[0] ?? trimmed;
+  }
+  return user.email.split("@")[0] ?? user.email;
+}
+
+function getInitial(user: HeaderUser): string {
+  const source = user.name.trim() || user.email.trim();
+  return (source[0] ?? "U").toUpperCase();
+}
+
+export function StoreHeader({ user }: { user: HeaderUser | null }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    function handleOutsideClick(e: MouseEvent) {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setUserMenuOpen(false);
+    }
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [userMenuOpen]);
   const [suggestions, setSuggestions] = useState<SearchPreviewItem[]>([]);
   const [searching, setSearching] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
+
+  async function handleSignOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    setUserMenuOpen(false);
+    setMenuOpen(false);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // Proceed to clear client state and refresh UI regardless.
+    }
+    await signOutFirebaseClient().catch(() => {});
+    setSigningOut(false);
+    router.push("/");
+    router.refresh();
+  }
 
   // Debounced search (350ms) against cached public catalog API.
   useEffect(() => {
@@ -149,12 +206,82 @@ export function StoreHeader() {
             )}
           </div>
 
-          <Link
-            href="/login"
-            className="hidden rounded-full border border-stone-200 px-3 py-1.5 text-sm font-medium text-stone-800 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-emerald-700 sm:inline-flex"
-          >
-            Sign in
-          </Link>
+          {user ? (
+            <div ref={userMenuRef} className="relative hidden sm:block">
+              <button
+                type="button"
+                onClick={() => setUserMenuOpen((prev) => !prev)}
+                aria-expanded={userMenuOpen}
+                aria-haspopup="menu"
+                className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50/70 py-1 pl-1 pr-3 text-sm font-medium text-emerald-950 transition hover:bg-emerald-100/80 focus-visible:outline-2 focus-visible:outline-emerald-700"
+              >
+                <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-emerald-800 text-xs font-semibold text-white">
+                  {getInitial(user)}
+                </span>
+                <span className="max-w-28 truncate">{getDisplayName(user)}</span>
+              </button>
+
+              {userMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-1.5 w-56 overflow-hidden rounded-xl border border-stone-200 bg-white shadow-lg"
+                >
+                  <div className="border-b border-stone-100 px-4 py-2.5">
+                    {user.name && (
+                      <p className="truncate text-sm font-medium text-stone-900">
+                        {user.name}
+                      </p>
+                    )}
+                    <p className="truncate text-xs text-stone-500">{user.email}</p>
+                  </div>
+                  <div className="py-1 text-sm text-stone-700">
+                    <Link
+                      role="menuitem"
+                      href="/account"
+                      onClick={() => setUserMenuOpen(false)}
+                      className="block px-4 py-2 hover:bg-stone-50"
+                    >
+                      My Account
+                    </Link>
+                    <Link
+                      role="menuitem"
+                      href="/account/orders"
+                      onClick={() => setUserMenuOpen(false)}
+                      className="block px-4 py-2 hover:bg-stone-50"
+                    >
+                      My Orders
+                    </Link>
+                    {user.isStaff && (
+                      <Link
+                        role="menuitem"
+                        href="/admin"
+                        onClick={() => setUserMenuOpen(false)}
+                        className="block px-4 py-2 font-medium text-emerald-800 hover:bg-emerald-50"
+                      >
+                        Admin Dashboard
+                      </Link>
+                    )}
+                    <button
+                      role="menuitem"
+                      type="button"
+                      disabled={signingOut}
+                      onClick={handleSignOut}
+                      className="block w-full border-t border-stone-100 px-4 py-2 text-left text-red-700 hover:bg-red-50 disabled:opacity-60"
+                    >
+                      {signingOut ? "Signing out..." : "Sign out"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <Link
+              href="/login"
+              className="hidden rounded-full border border-stone-200 px-3 py-1.5 text-sm font-medium text-stone-800 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-emerald-700 sm:inline-flex"
+            >
+              Sign in
+            </Link>
+          )}
 
           <Link
             href="/cart"
@@ -189,7 +316,33 @@ export function StoreHeader() {
             <Link href="/catalog" onClick={() => setMenuOpen(false)} className="rounded-md px-2 py-1.5 hover:bg-stone-100">Catalog</Link>
             <Link href="/about" onClick={() => setMenuOpen(false)} className="rounded-md px-2 py-1.5 hover:bg-stone-100">About</Link>
             <Link href="/contact" onClick={() => setMenuOpen(false)} className="rounded-md px-2 py-1.5 hover:bg-stone-100">Contact</Link>
-            <Link href="/login" onClick={() => setMenuOpen(false)} className="rounded-md px-2 py-1.5 font-semibold text-emerald-800 hover:bg-emerald-50">Sign in</Link>
+            {user ? (
+              <>
+                <div className="mt-1 border-t border-stone-200 pt-2">
+                  <p className="truncate px-2 text-sm font-semibold text-emerald-950">
+                    {user.name || getDisplayName(user)}
+                  </p>
+                  <p className="truncate px-2 text-xs text-stone-500">
+                    {user.email}
+                  </p>
+                </div>
+                <Link href="/account" onClick={() => setMenuOpen(false)} className="rounded-md px-2 py-1.5 hover:bg-stone-100">My Account</Link>
+                <Link href="/account/orders" onClick={() => setMenuOpen(false)} className="rounded-md px-2 py-1.5 hover:bg-stone-100">My Orders</Link>
+                {user.isStaff && (
+                  <Link href="/admin" onClick={() => setMenuOpen(false)} className="rounded-md px-2 py-1.5 font-medium text-emerald-800 hover:bg-emerald-50">Admin Dashboard</Link>
+                )}
+                <button
+                  type="button"
+                  disabled={signingOut}
+                  onClick={handleSignOut}
+                  className="rounded-md px-2 py-1.5 text-left font-medium text-red-700 hover:bg-red-50 disabled:opacity-60"
+                >
+                  {signingOut ? "Signing out..." : "Sign out"}
+                </button>
+              </>
+            ) : (
+              <Link href="/login" onClick={() => setMenuOpen(false)} className="rounded-md px-2 py-1.5 font-semibold text-emerald-800 hover:bg-emerald-50">Sign in</Link>
+            )}
           </nav>
         </div>
       )}

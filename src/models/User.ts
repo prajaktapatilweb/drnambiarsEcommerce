@@ -1,29 +1,7 @@
 import mongoose, { Schema, type Model } from "mongoose";
+import { USER_ROLES, STAFF_ROLES, isStaffRole, type UserRole } from "@/lib/roles";
 
-export const USER_ROLES = [
-  "super_admin",
-  "store_admin",
-  "catalog_manager",
-  "order_shipping_staff",
-  "finance_refund_staff",
-  "support_staff",
-  "customer",
-] as const;
-
-export type UserRole = (typeof USER_ROLES)[number];
-
-export const STAFF_ROLES: ReadonlySet<UserRole> = new Set<UserRole>([
-  "super_admin",
-  "store_admin",
-  "catalog_manager",
-  "order_shipping_staff",
-  "finance_refund_staff",
-  "support_staff",
-]);
-
-export function isStaffRole(role: UserRole): boolean {
-  return STAFF_ROLES.has(role);
-}
+export { USER_ROLES, STAFF_ROLES, isStaffRole, type UserRole };
 
 export const AUTH_PROVIDERS = ["google", "password"] as const;
 export type AuthProvider = (typeof AUTH_PROVIDERS)[number];

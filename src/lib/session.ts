@@ -1,6 +1,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { SignJWT, jwtVerify } from "jose";
+import mongoose from "mongoose";
 import { connectToDatabase } from "./db";
 import { getServerAuthEnv } from "./env";
 import {
@@ -212,7 +213,7 @@ export async function getCurrentSession(): Promise<ActiveSession | null> {
     sessionId: verified.sessionId,
     userId: verified.userId,
     revokedAt: null,
-    expiresAt: { $gt: now },
+    expiresAt: mongoose.trusted({ $gt: now }),
   }).lean();
 
   if (!session) {

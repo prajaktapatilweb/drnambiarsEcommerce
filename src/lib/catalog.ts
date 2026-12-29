@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { connectToDatabase } from "./db";
 import { CACHE_KEYS, readCatalogCache, writeCatalogCache } from "./cache";
 import { computeEffectivePricePaise } from "./pricing";
@@ -167,10 +168,10 @@ export async function getPublicCatalogProducts(params: {
 
     if (q.length > 0) {
       const safeEscaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      filter.$or = [
-        { name: { $regex: safeEscaped, $options: "i" } },
-        { sku: { $regex: safeEscaped, $options: "i" } },
-      ];
+      filter.$or = mongoose.trusted([
+        { name: mongoose.trusted({ $regex: safeEscaped, $options: "i" }) },
+        { sku: mongoose.trusted({ $regex: safeEscaped, $options: "i" }) },
+      ]);
     }
 
     const skip = (page - 1) * limit;
@@ -213,16 +214,16 @@ export async function getPublicCatalogProducts(params: {
 
     const [batches, histories] = await Promise.all([
       Batch.find({
-        productId: { $in: productIds },
+        productId: mongoose.trusted({ $in: productIds }),
         isActive: true,
-        expiryDate: { $gt: now },
+        expiryDate: mongoose.trusted({ $gt: now }),
       })
         .select({ productId: 1, stockQty: 1, reservedQty: 1 })
         .lean(),
       PriceHistory.find({
-        productId: { $in: productIds },
+        productId: mongoose.trusted({ $in: productIds }),
         variantId: null,
-        changedAt: { $gte: cutoffDate },
+        changedAt: mongoose.trusted({ $gte: cutoffDate }),
       })
         .select({ productId: 1, effectivePricePaise: 1, changedAt: 1 })
         .lean(),
@@ -327,14 +328,14 @@ export async function getPublicProductBySlug(
       Batch.find({
         productId: product._id,
         isActive: true,
-        expiryDate: { $gt: now },
+        expiryDate: mongoose.trusted({ $gt: now }),
       })
         .sort({ expiryDate: 1 })
         .select({ variantId: 1, stockQty: 1, reservedQty: 1, expiryDate: 1 })
         .lean(),
       PriceHistory.find({
         productId: product._id,
-        changedAt: { $gte: cutoffDate },
+        changedAt: mongoose.trusted({ $gte: cutoffDate }),
       })
         .select({ variantId: 1, effectivePricePaise: 1, changedAt: 1 })
         .lean(),

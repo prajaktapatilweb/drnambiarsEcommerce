@@ -33,10 +33,14 @@ export async function POST(req: NextRequest) {
     const rawBody: unknown = await req.json();
     const parsed = createSessionSchema.parse(rawBody);
 
-    let identity;
-    try {
-      identity = await verifyFirebaseIdToken(parsed.idToken);
-    } catch (error: unknown) {
+    // Start Firebase verification and MongoDB connection concurrently to cut cold-start latency.
+    const [identityResult, dbResult] = await Promise.allSettled([
+      verifyFirebaseIdToken(parsed.idToken),
+      connectToDatabase(),
+    ]);
+
+    if (identityResult.status === "rejected") {
+      const error: unknown = identityResult.reason;
       if (error instanceof UnsupportedAuthProviderError) {
         return apiError(
           "FORBIDDEN",
@@ -53,6 +57,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const identity = identityResult.value;
+
     if (!identity.email || !identity.emailVerified) {
       return apiError(
         "FORBIDDEN",
@@ -62,8 +68,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (dbResult.status === "rejected") {
+      throw dbResult.reason;
+    }
+
     const env = getServerAuthEnv();
-    await connectToDatabase();
 
     const existingUser = await User.findOne({
       $or: [{ firebaseUid: identity.uid }, { email: identity.email }],

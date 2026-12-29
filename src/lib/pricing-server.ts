@@ -69,18 +69,18 @@ export async function calculateCartPricingFromDb(params: {
 
   const [products, variants, batches, histories, deliveryDocs, couponDoc] =
     await Promise.all([
-      Product.find({ _id: { $in: productIds } }).lean(),
-      Variant.find({ _id: { $in: variantIds } }).lean(),
+      Product.find({ _id: mongoose.trusted({ $in: productIds }) }).lean(),
+      Variant.find({ _id: mongoose.trusted({ $in: variantIds }) }).lean(),
       Batch.find({
-        variantId: { $in: variantIds },
+        variantId: mongoose.trusted({ $in: variantIds }),
         isActive: true,
-        expiryDate: { $gt: now },
+        expiryDate: mongoose.trusted({ $gt: now }),
       })
         .sort({ expiryDate: 1 })
         .lean(),
       PriceHistory.find({
-        variantId: { $in: variantIds },
-        changedAt: { $gte: cutoffDate },
+        variantId: mongoose.trusted({ $in: variantIds }),
+        changedAt: mongoose.trusted({ $gte: cutoffDate }),
       })
         .select({ variantId: 1, effectivePricePaise: 1 })
         .lean(),
@@ -231,7 +231,7 @@ export async function getLiveVariantAvailableStock(
   const batches = await Batch.find({
     variantId: new mongoose.Types.ObjectId(variantId),
     isActive: true,
-    expiryDate: { $gt: now },
+    expiryDate: mongoose.trusted({ $gt: now }),
   })
     .select({ stockQty: 1, reservedQty: 1 })
     .lean();

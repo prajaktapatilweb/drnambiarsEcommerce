@@ -147,33 +147,47 @@ export function StaffManager() {
         <h2 className="mb-3 text-base font-semibold text-stone-900">
           Assign Staff Role (Verified Email Only)
         </h2>
-        <div className="grid gap-3 sm:grid-cols-[1fr_220px_auto]">
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="staff-member@example.com"
-            className="rounded-lg border border-stone-300 px-3.5 py-2 text-sm focus:border-emerald-700 focus:outline-none"
-          />
-          <select
-            value={role}
-            onChange={(e) => setRole(e.target.value)}
-            className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm focus:border-emerald-700 focus:outline-none"
-          >
-            {ROLE_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          <button
-            type="submit"
-            disabled={submitting}
-            className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-900 disabled:opacity-60"
-          >
-            {submitting ? "Assigning..." : "Assign Role"}
-          </button>
+        <div className="grid gap-4 sm:grid-cols-[1fr_220px_auto]">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="staff-email" className="text-xs font-medium text-stone-700">
+              Email Address <span className="text-red-600">*</span>
+            </label>
+            <input
+              id="staff-email"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="e.g. staff@drnambiars.com"
+              className="rounded-lg border border-stone-300 px-3.5 py-2 text-sm focus:border-emerald-700 focus:outline-none"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="staff-role" className="text-xs font-medium text-stone-700">
+              Staff Role <span className="text-red-600">*</span>
+            </label>
+            <select
+              id="staff-role"
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+              className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm focus:border-emerald-700 focus:outline-none"
+            >
+              {ROLE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex items-end">
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full rounded-lg bg-emerald-800 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-900 disabled:opacity-60"
+            >
+              {submitting ? "Assigning..." : "Assign Role"}
+            </button>
+          </div>
         </div>
         <p className="mt-2 text-xs text-stone-500">
           Staff must sign in via Google (with 2-Step Verification). Assigning, updating, or removing a role immediately revokes all active sessions for that user.
